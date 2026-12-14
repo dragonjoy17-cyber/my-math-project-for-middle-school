@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>삼각형의 무게중심 탐구 실험실</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Inter:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden;
+            background-color: #f8fafc;
+        }
+        canvas {
+            touch-action: none;
+            cursor: default;
+        }
+        /* 숫자 입력창 화살표 깔끔하게 정리 */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden relative text-slate-800">
+
+    <!-- 전체 화면 캔버스 래퍼 -->
+    <div id="canvasWrapper" class="relative w-full h-full bg-slate-50">
+        <canvas id="centroidCanvas" class="w-full h-full block"></canvas>
+
+        <!-- 좌측 상단: 세 변 길이 직접 설정 플로팅 패널 -->
+        <div class="fixed top-2.5 left-2.5 sm:top-3 sm:left-3 z-10 w-[236px] sm:w-[254px] bg-white/95 backdrop-blur-md p-3 rounded-2xl shadow-lg border border-slate-200/90">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+                    세 변의 길이 설정 (100×100)
+                </span>
+                <span class="text-[10px] text-slate-400 font-medium">최대 100</span>
+            </div>
+
+            <div class="space-y-2">
+                <!-- 변 AB (c) -->
+                <div class="bg-slate-50/90 px-2 py-1.5 rounded-xl border border-slate-200/70">
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-bold text-rose-600">변 AB <span class="text-slate-400 font-normal">(c)</span></span>
+                        <input type="number" id="inputAB" min="10" max="140" step="1" value="60"
+                            oninput="onSideInput('AB', this.value)"
+                            class="w-16 text-right font-bold text-slate-700 bg-white border border-slate-300 rounded-md px-1.5 py-0.5 text-xs focus:outline-none focus:border-blue-500">
+                    </div>
+                    <input type="range" id="sliderAB" min="10" max="120" step="1" value="60"
+                        oninput="onSideInput('AB', this.value)"
+                        class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-rose-500">
+                </div>
+
+                <!-- 변 BC (a) -->
+                <div class="bg-slate-50/90 px-2 py-1.5 rounded-xl border border-slate-200/70">
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-bold text-blue-600">변 BC <span class="text-slate-400 font-normal">(a)</span></span>
+                        <input type="number" id="inputBC" min="10" max="140" step="1" value="60"
+                            oninput="onSideInput('BC', this.value)"
+                            class="w-16 text-right font-bold text-slate-700 bg-white border border-slate-300 rounded-md px-1.5 py-0.5 text-xs focus:outline-none focus:border-blue-500">
+                    </div>
+                    <input type="range" id="sliderBC" min="10" max="120" step="1" value="60"
+                        oninput="onSideInput('BC', this.value)"
+                        class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                </div>
+
+                <!-- 변 CA (b) -->
+                <div class="bg-slate-50/90 px-2 py-1.5 rounded-xl border border-slate-200/70">
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-bold text-emerald-600">변 CA <span class="text-slate-400 font-normal">(b)</span></span>
+                        <input type="number" id="inputCA" min="10" max="140" step="1" value="60"
+                            oninput="onSideInput('CA', this.value)"
+                            class="w-16 text-right font-bold text-slate-700 bg-white border border-slate-300 rounded-md px-1.5 py-0.5 text-xs focus:outline-none focus:border-blue-500">
+                    </div>
+                    <input type="range" id="sliderCA" min="10" max="120" step="1" value="60"
+                        oninput="onSideInput('CA', this.value)"
+                        class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600">
+                </div>
+            </div>
+
+            <!-- 삼각형 결정조건(삼각부등식) 경고 메시지 -->
+            <div id="triangleWarning" class="hidden mt-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 leading-snug">
+                ⚠️ 가장 긴 변의 길이는 나머지 두 변의 합보다 작아야 삼각형이 만들어집니다!
+            </div>
+        </div>
+
+        <!-- 하단 중앙 미니멀 플로팅 컨트롤 바 (화면 맨 아래로 바짝 내려 시야 확보) -->
+        <div class="fixed bottom-1.5 sm:bottom-2 left-1/2 -translate-x-1/2 w-[96%] max-w-3xl z-10 pointer-events-none">
+            <div class="bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-md border border-slate-200/90 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 pointer-events-auto">
+                
+                <!-- 토글 버튼 그룹 -->
+                <div class="flex items-center gap-1">
+                    <button id="btnToggleRatio" onclick="toggleOption('ratio')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1 bg-blue-600 text-white border-blue-600 shadow-sm active:scale-95">
+                        <span>2:1 비율 표시</span>
+                    </button>
+                    <button id="btnToggleAreas" onclick="toggleOption('areas')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1 bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/70 active:scale-95">
+                        <span>6등분 넓이 색칠</span>
+                    </button>
+                    <button id="btnToggleLengths" onclick="toggleOption('lengths')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1 bg-blue-600 text-white border-blue-600 shadow-sm active:scale-95">
+                        <span>변 길이 표시</span>
+                    </button>
+                </div>
+
+                <!-- 구분선 -->
+                <div class="hidden sm:block w-px h-4 bg-slate-200"></div>
+
+                <!-- 삼각형 모양 프리셋 버튼 그룹 -->
+                <div class="flex flex-wrap items-center justify-center gap-1">
+                    <button onclick="setPreset('equilateral')" class="px-2 py-1 text-[11px] sm:text-xs font-medium rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-600 border border-slate-200 transition active:scale-95">
+                        정삼각형
+                    </button>
+                    <button onclick="setPreset('isosceles')" class="px-2 py-1 text-[11px] sm:text-xs font-medium rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-600 border border-slate-200 transition active:scale-95">
+                        이등변삼각형
+                    </button>
+                    <button onclick="setPreset('acute')" class="px-2 py-1 text-[11px] sm:text-xs font-medium rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-600 border border-slate-200 transition active:scale-95">
+                        예각삼각형
+                    </button>
+                    <button onclick="setPreset('right')" class="px-2 py-1 text-[11px] sm:text-xs font-medium rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-600 border border-slate-200 transition active:scale-95">
+                        직각삼각형
+                    </button>
+                    <button onclick="setPreset('obtuse')" class="px-2 py-1 text-[11px] sm:text-xs font-medium rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-600 border border-slate-200 transition active:scale-95">
+                        둔각삼각형
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('centroidCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('canvasWrapper');
+
+        // 좌표계 범위: 가로(X) 0 ~ 100, 세로(Y) 0 ~ 100
+        const WORLD_SIZE = 100;
+
+        // 애플리케이션 상태
+        let state = {
+            showRatio: true,
+            showAreas: false,
+            showLengths: true,
+            draggingPoint: null,
+            hoveredPoint: null
+        };
+
+        // 0 ~ 100 수학 좌표계에서의 세 꼭짓점
+        let vertices = {
+            A: { x: 50, y: 80 },
+            B: { x: 20, y: 28 },
+            C: { x: 80, y: 28 }
+        };
+
+        let width = 0;
+        let height = 0;
+        let boardRect = { x: 0, y: 0, size: 400 };
+        let initialized = false;
+
+        // 6등분 넓이 색칠용 파스텔 팔레트
+        const areaColors = [
+            'rgba(244, 63, 94, 0.16)',   // Rose
+            'rgba(59, 130, 246, 0.16)',  // Blue
+            'rgba(16, 185, 129, 0.16)',  // Emerald
+            'rgba(245, 158, 11, 0.16)',  // Amber
+            'rgba(139, 92, 246, 0.16)',  // Violet
+            'rgba(6, 182, 212, 0.16)'    // Cyan
+        ];
+
+        // 옵션 토글
+        function toggleOption(option) {
+            if (option === 'ratio') {
+                state.showRatio = !state.showRatio;
+                updateButtonStyle(document.getElementById('btnToggleRatio'), state.showRatio);
+            } else if (option === 'areas') {
+                state.showAreas = !state.showAreas;
+                updateButtonStyle(document.getElementById('btnToggleAreas'), state.showAreas);
+            } else if (option === 'lengths') {
+                state.showLengths = !state.showLengths;
+                updateButtonStyle(document.getElementById('btnToggleLengths'), state.showLengths);
+            }
+            draw();
+        }
+
+        function updateButtonStyle(btn, isActive) {
+            if (isActive) {
+                btn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1 bg-blue-600 text-white border-blue-600 shadow-sm active:scale-95';
+            } else {
+                btn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1 bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/70 active:scale-95';
+            }
+        }
+
+        // 숫자 깔끔하게 포맷팅 (정수면 소수점 생략, 소수면 1자리까지)
+        function fmtNum(n) {
+            return Number.isInteger(Math.round(n * 10) / 10)
+                ? Math.round(n).toString()
+                : n.toFixed(1);
+        }
+
+        // 수학 좌표(0~100, 좌하단 원점) -> 캔버스 화면 픽셀 좌표 변환
+        function worldToScreen(pt) {
+            const sx = boardRect.x + (pt.x / WORLD_SIZE) * boardRect.size;
+            const sy = boardRect.y + boardRect.size - (pt.y / WORLD_SIZE) * boardRect.size;
+            return { x: sx, y: sy };
+        }
+
+        // 캔버스 화면 픽셀 좌표 -> 수학 좌표(0~100) 변환
+        function screenToWorld(sx, sy) {
+            const wx = ((sx - boardRect.x) / boardRect.size) * WORLD_SIZE;
+            const wy = ((boardRect.y + boardRect.size - sy) / boardRect.size) * WORLD_SIZE;
+            return {
+                x: Math.max(0, Math.min(WORLD_SIZE, wx)),
+                y: Math.max(0, Math.min(WORLD_SIZE, wy))
+            };
+        }
+
+        // 캔버스 크기 초기화 및 100x100 좌표판 뷰포트 배치 계산
+        function resizeCanvas() {
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+
+            width = rect.width;
+            height = rect.height;
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+
+            // 상하좌우 여백을 확보한 정사각형 100x100 좌표판 영역 계산 (하단 바 간섭 방지 및 상단 여유 확보)
+            const topPad = width < 640 ? 96 : 36;
+            const bottomPad = width < 640 ? 92 : 68;
+            const leftPad = width < 768 ? 44 : 180; // 큰 화면에서는 좌측 컨트롤 패널과 겹치지 않게 우측으로 여유 배치
+            const rightPad = 44;
+
+            const availW = Math.max(220, width - leftPad - rightPad);
+            const availH = Math.max(220, height - topPad - bottomPad);
+            const boardSize = Math.min(availW, availH);
+
+            // 수평 중앙(여백 고려) 및 상단 쪽으로 깔끔하게 정렬
+            const centerX = leftPad + availW / 2;
+            const centerY = topPad + availH / 2 - 4;
+
+            boardRect = {
+                x: centerX - boardSize / 2,
+                y: centerY - boardSize / 2,
+                size: boardSize
+            };
+
+            if (!initialized) {
+                setPreset('default');
+                initialized = true;
+            }
+            draw();
+        }
+
+        // 삼각형 프리셋 설정 (100x100 범위 내의 대표 수치)
+        function setPreset(type) {
+            document.getElementById('triangleWarning').classList.add('hidden');
+            if (type === 'equilateral' || type === 'default') {
+                // 정삼각형 (60, 60, 60)
+                applySideLengths(60, 60, 60);
+            } else if (type === 'isosceles') {
+                // 이등변삼각형 (AB=75, BC=50, CA=75)
+                applySideLengths(75, 50, 75);
+            } else if (type === 'acute') {
+                // 세 각이 모두 예각인 일반 예각삼각형 (65, 75, 70)
+                applySideLengths(65, 75, 70);
+            } else if (type === 'right') {
+                // 60 : 80 : 100 직각삼각형
+                applySideLengths(60, 80, 100);
+            } else if (type === 'obtuse') {
+                // 둔각삼각형 (45, 85, 55)
+                applySideLengths(45, 85, 55);
+            }
+        }
+
+        // 사용자가 변의 길이를 직접 입력하거나 슬라이더를 움직였을 때
+        function onSideInput(changedSide, rawVal) {
+            const val = Math.max(1, parseFloat(rawVal) || 1);
+
+            if (changedSide === 'AB') {
+                document.getElementById('inputAB').value = val;
+                document.getElementById('sliderAB').value = Math.min(120, val);
+            } else if (changedSide === 'BC') {
+                document.getElementById('inputBC').value = val;
+                document.getElementById('sliderBC').value = Math.min(120, val);
+            } else if (changedSide === 'CA') {
+                document.getElementById('inputCA').value = val;
+                document.getElementById('sliderCA').value = Math.min(120, val);
+            }
+
+            const c = parseFloat(document.getElementById('inputAB').value) || 60;
+            const a = parseFloat(document.getElementById('inputBC').value) || 60;
+            const b = parseFloat(document.getElementById('inputCA').value) || 60;
+
+            applySideLengths(c, a, b);
+        }
+
+        // 세 변의 길이(c=AB, a=BC, b=CA)로 100x100 영역 내 삼각형 꼭짓점 좌표 계산 (코사인 법칙)
+        function applySideLengths(c, a, b) {
+            const warningEl = document.getElementById('triangleWarning');
+
+            // 삼각형의 결정조건(삼각부등식) 확인
+            if (a + b <= c || a + c <= b || b + c <= a) {
+                warningEl.classList.remove('hidden');
+                return;
+            }
+            warningEl.classList.add('hidden');
+
+            // B를 원점(0, 0), C를 (a, 0) 기준으로 둔 뒤 코사인 법칙으로 A 위치 계산
+            const cosB = (a * a + c * c - b * b) / (2 * a * c);
+            const clampedCosB = Math.max(-1, Math.min(1, cosB));
+            const sinB = Math.sqrt(Math.max(0, 1 - clampedCosB * clampedCosB));
+
+            const rawA = { x: c * clampedCosB, y: c * sinB };
+            const rawB = { x: 0, y: 0 };
+            const rawC = { x: a, y: 0 };
+
+            // 바운딩 박스 계산
+            const minX = Math.min(rawA.x, rawB.x, rawC.x);
+            const maxX = Math.max(rawA.x, rawB.x, rawC.x);
+            const minY = Math.min(rawA.y, rawB.y, rawC.y);
+            const maxY = Math.max(rawA.y, rawB.y, rawC.y);
+
+            const triW = maxX - minX;
+            const triH = maxY - minY;
+
+            // 100x100 영역을 초과할 경우 비율을 유지하여 96x96 안에 자동 맞춤
+            let scale = 1;
+            if (triW > 96 || triH > 96) {
+                scale = Math.min(96 / triW, 96 / triH);
+            }
+
+            // 100x100 좌표판 정중앙(50, 50)에 삼각형 배치
+            const cx = (minX + maxX) / 2;
+            const cy = (minY + maxY) / 2;
+
+            vertices.A = {
+                x: Math.max(0, Math.min(100, 50 + (rawA.x - cx) * scale)),
+                y: Math.max(0, Math.min(100, 50 + (rawA.y - cy) * scale))
+            };
+            vertices.B = {
+                x: Math.max(0, Math.min(100, 50 + (rawB.x - cx) * scale)),
+                y: Math.max(0, Math.min(100, 50 + (rawB.y - cy) * scale))
+            };
+            vertices.C = {
+                x: Math.max(0, Math.min(100, 50 + (rawC.x - cx) * scale)),
+                y: Math.max(0, Math.min(100, 50 + (rawC.y - cy) * scale))
+            };
+
+            syncInputsFromVertices();
+            draw();
+        }
+
+        // 꼭짓점 좌표로부터 현재 세 변의 길이를 계산해 좌측 입력 UI에 동기화
+        function syncInputsFromVertices() {
+            const lenAB = Math.hypot(vertices.A.x - vertices.B.x, vertices.A.y - vertices.B.y);
+            const lenBC = Math.hypot(vertices.B.x - vertices.C.x, vertices.B.y - vertices.C.y);
+            const lenCA = Math.hypot(vertices.C.x - vertices.A.x, vertices.C.y - vertices.A.y);
+
+            const vAB = Math.round(lenAB * 10) / 10;
+            const vBC = Math.round(lenBC * 10) / 10;
+            const vCA = Math.round(lenCA * 10) / 10;
+
+            document.getElementById('inputAB').value = vAB;
+            document.getElementById('sliderAB').value = Math.min(120, Math.round(vAB));
+
+            document.getElementById('inputBC').value = vBC;
+            document.getElementById('sliderBC').value = Math.min(120, Math.round(vBC));
+
+            document.getElementById('inputCA').value = vCA;
+            document.getElementById('sliderCA').value = Math.min(120, Math.round(vCA));
+        }
+
+        // 두 점의 중점 계산
+        function getMidpoint(p1, p2) {
+            return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+        }
+
+        // 100 x 100 좌표판 및 눈금 그리기
+        function drawCoordinateBoard() {
+            const { x, y, size } = boardRect;
+
+            // 좌표판 배경 박스
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = 'rgba(15, 23, 42, 0.05)';
+            ctx.shadowBlur = 16;
+            ctx.shadowOffsetY = 4;
+            ctx.fillRect(x, y, size, size);
+            ctx.restore();
+
+            // 10단위 보조 눈금선 및 50단위 중앙선
+            for (let i = 0; i <= 100; i += 10) {
+                const offset = (i / 100) * size;
+
+                // 세로선 (X = i)
+                ctx.beginPath();
+                ctx.moveTo(x + offset, y);
+                ctx.lineTo(x + offset, y + size);
+                ctx.strokeStyle = (i === 0 || i === 100) ? '#94a3b8' : (i === 50 ? '#cbd5e1' : '#f1f5f9');
+                ctx.lineWidth = (i === 0 || i === 100) ? 1.5 : 1;
+                ctx.stroke();
+
+                // 가로선 (Y = i)
+                const yPos = y + size - offset;
+                ctx.beginPath();
+                ctx.moveTo(x, yPos);
+                ctx.lineTo(x + size, yPos);
+                ctx.strokeStyle = (i === 0 || i === 100) ? '#94a3b8' : (i === 50 ? '#cbd5e1' : '#f1f5f9');
+                ctx.lineWidth = (i === 0 || i === 100) ? 1.5 : 1;
+                ctx.stroke();
+
+                // 눈금 숫자 표기 (0, 20, 40, 60, 80, 100 또는 화면 넓을 때 10단위)
+                const step = size < 320 ? 20 : 10;
+                if (i % step === 0) {
+                    ctx.font = '500 10px Inter, sans-serif';
+                    ctx.fillStyle = '#64748b';
+
+                    // X축 눈금 숫자 (하단)
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'top';
+                    ctx.fillText(i.toString(), x + offset, y + size + 6);
+
+                    // Y축 눈금 숫자 (좌측, 0은 중복 생략)
+                    if (i > 0) {
+                        ctx.textAlign = 'right';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(i.toString(), x - 7, yPos);
+                    }
+                }
+            }
+
+            // 축 이름 라벨 (X: 0~100, Y: 0~100)
+            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.fillStyle = '#475569';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'top';
+            ctx.fillText('X (0~100)', x + size, y + size + 20);
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('Y (0~100)', x, y - 6);
+        }
+
+        // 메인 렌더링 루프
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. 100x100 좌표판 그리기
+            drawCoordinateBoard();
+
+            // 수학 좌표 계산
+            const wA = vertices.A;
+            const wB = vertices.B;
+            const wC = vertices.C;
+
+            const wD = getMidpoint(wB, wC); // BC의 중점
+            const wE = getMidpoint(wA, wC); // CA의 중점
+            const wF = getMidpoint(wA, wB); // AB의 중점
+
+            const wG = {
+                x: (wA.x + wB.x + wC.x) / 3,
+                y: (wA.y + wB.y + wC.y) / 3
+            };
+
+            // 화면 픽셀 좌표로 변환
+            const sA = worldToScreen(wA);
+            const sB = worldToScreen(wB);
+            const sC = worldToScreen(wC);
+            const sD = worldToScreen(wD);
+            const sE = worldToScreen(wE);
+            const sF = worldToScreen(wF);
+            const sG = worldToScreen(wG);
+
+            // 2. 6등분 삼각형 넓이 색칠
+            if (state.showAreas) {
+                const subTriangles = [
+                    [sA, sF, sG],
+                    [sB, sF, sG],
+                    [sB, sD, sG],
+                    [sC, sD, sG],
+                    [sC, sE, sG],
+                    [sA, sE, sG]
+                ];
+
+                subTriangles.forEach((tri, idx) => {
+                    ctx.beginPath();
+                    ctx.moveTo(tri[0].x, tri[0].y);
+                    ctx.lineTo(tri[1].x, tri[1].y);
+                    ctx.lineTo(tri[2].x, tri[2].y);
+                    ctx.closePath();
+                    ctx.fillStyle = areaColors[idx];
+                    ctx.fill();
+                });
+            } else {
+                // 기본 삼각형 내부 연한 채우기
+                ctx.beginPath();
+                ctx.moveTo(sA.x, sA.y);
+                ctx.lineTo(sB.x, sB.y);
+                ctx.lineTo(sC.x, sC.y);
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(59, 130, 246, 0.05)';
+                ctx.fill();
+            }
+
+            // 3. 세 중선 그리기 (2:1 비율 강조 포함)
+            drawMedian(sA, sG, sD, '#e11d48', state.showRatio);
+            drawMedian(sB, sG, sE, '#2563eb', state.showRatio);
+            drawMedian(sC, sG, sF, '#059669', state.showRatio);
+
+            // 4. 삼각형 외곽선 그리기
+            ctx.beginPath();
+            ctx.moveTo(sA.x, sA.y);
+            ctx.lineTo(sB.x, sB.y);
+            ctx.lineTo(sC.x, sC.y);
+            ctx.closePath();
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2.5;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+
+            // 5. 각 변의 길이 표시 배지
+            const lenAB = Math.hypot(wA.x - wB.x, wA.y - wB.y);
+            const lenBC = Math.hypot(wB.x - wC.x, wB.y - wC.y);
+            const lenCA = Math.hypot(wC.x - wA.x, wC.y - wA.y);
+
+            drawSideLengthTag(sA, sB, sG, lenAB, '#e11d48');
+            drawSideLengthTag(sB, sC, sG, lenBC, '#2563eb');
+            drawSideLengthTag(sC, sA, sG, lenCA, '#059669');
+
+            // 6. 변의 이등분 기호(틱 마크) 그리기
+            drawTickMark(sB, sD, sC, 1);
+            drawTickMark(sC, sE, sA, 2);
+            drawTickMark(sA, sF, sB, 3);
+
+            // 7. 중점(D, E, F) 그리기
+            drawMidpoint(sD, 'D');
+            drawMidpoint(sE, 'E');
+            drawMidpoint(sF, 'F');
+
+            // 8. 무게중심 G 그리기
+            drawCentroid(sG, wG);
+
+            // 9. 드래그 가능한 세 꼭짓점(A, B, C) 그리기
+            drawVertex(sA, wA, 'A', '#e11d48', state.hoveredPoint === 'A' || state.draggingPoint === 'A');
+            drawVertex(sB, wB, 'B', '#2563eb', state.hoveredPoint === 'B' || state.draggingPoint === 'B');
+            drawVertex(sC, wC, 'C', '#059669', state.hoveredPoint === 'C' || state.draggingPoint === 'C');
+        }
+
+        // 중선 그리기 (꼭짓점~G는 실선, G~중점은 점선 및 2:1 배지)
+        function drawMedian(sV, sG, sM, color, showRatio) {
+            // 꼭짓점 -> 무게중심 (비율 2)
+            ctx.beginPath();
+            ctx.moveTo(sV.x, sV.y);
+            ctx.lineTo(sG.x, sG.y);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = showRatio ? 2.5 : 1.5;
+            ctx.setLineDash([]);
+            ctx.stroke();
+
+            // 무게중심 -> 중점 (비율 1)
+            ctx.beginPath();
+            ctx.moveTo(sG.x, sG.y);
+            ctx.lineTo(sM.x, sM.y);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = showRatio ? 2 : 1.5;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 2:1 숫자 배지
+            if (showRatio) {
+                const distVG = Math.hypot(sG.x - sV.x, sG.y - sV.y);
+                const distGM = Math.hypot(sM.x - sG.x, sM.y - sG.y);
+
+                if (distVG > 34) {
+                    drawRatioBadge((sV.x + sG.x) / 2, (sV.y + sG.y) / 2, '2', color);
+                }
+                if (distGM > 24) {
+                    drawRatioBadge((sG.x + sM.x) / 2, (sG.y + sM.y) / 2, '1', color);
+                }
+            }
+        }
+
+        // 비율 배지
+        function drawRatioBadge(x, y, text, color) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(x, y, 9.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, x, y + 0.5);
+            ctx.restore();
+        }
+
+        // 각 변의 바깥쪽에 현재 길이 배지 표시
+        function drawSideLengthTag(p1, p2, sG, lengthVal, accentColor) {
+            if (!state.showLengths) return;
+
+            const mx = (p1.x + p2.x) / 2;
+            const my = (p1.y + p2.y) / 2;
+
+            let dx = mx - sG.x;
+            let dy = my - sG.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const offset = 30;
+
+            const lx = Math.max(36, Math.min(width - 36, mx + (dx / len) * offset));
+            const ly = Math.max(24, Math.min(height - 64, my + (dy / len) * offset));
+
+            const text = `${fmtNum(lengthVal)}`;
+            ctx.save();
+            ctx.font = 'bold 11px Inter, "Noto Sans KR", sans-serif';
+            const textW = ctx.measureText(text).width;
+            const boxW = textW + 14;
+            const boxH = 20;
+
+            // 둥근 사각형 배지 배경
+            ctx.beginPath();
+            ctx.roundRect(lx - boxW / 2, ly - boxH / 2, boxW, boxH, 6);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+            ctx.shadowColor = 'rgba(15, 23, 42, 0.08)';
+            ctx.shadowBlur = 4;
+            ctx.fill();
+
+            ctx.shadowColor = 'transparent';
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = accentColor;
+            ctx.stroke();
+
+            ctx.fillStyle = accentColor;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, lx, ly + 0.5);
+            ctx.restore();
+        }
+
+        // 변 이등분 틱 마크
+        function drawTickMark(p1, mid, p2, count) {
+            drawSegmentTicks(p1, mid, count);
+            drawSegmentTicks(mid, p2, count);
+        }
+
+        function drawSegmentTicks(a, b, count) {
+            const mx = (a.x + b.x) / 2;
+            const my = (a.y + b.y) / 2;
+            const angle = Math.atan2(b.y - a.y, b.x - a.x);
+            const perpAngle = angle + Math.PI / 2;
+            const tickLen = 4.5;
+            const spacing = 3.2;
+
+            ctx.save();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 1.5;
+
+            for (let i = 0; i < count; i++) {
+                const offset = (i - (count - 1) / 2) * spacing;
+                const cx = mx + Math.cos(angle) * offset;
+                const cy = my + Math.sin(angle) * offset;
+
+                ctx.beginPath();
+                ctx.moveTo(cx - Math.cos(perpAngle) * tickLen, cy - Math.sin(perpAngle) * tickLen);
+                ctx.lineTo(cx + Math.cos(perpAngle) * tickLen, cy + Math.sin(perpAngle) * tickLen);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 중점(D, E, F) 그리기
+        function drawMidpoint(pt, label) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#475569';
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.fillStyle = '#475569';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(label, pt.x, pt.y - 7);
+            ctx.restore();
+        }
+
+        // 무게중심 G 그리기 (수학 좌표 함께 표시)
+        function drawCentroid(sPt, wPt) {
+            ctx.save();
+            // 은은한 빛 번짐 효과
+            ctx.beginPath();
+            ctx.arc(sPt.x, sPt.y, 13, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+            ctx.fill();
+
+            // 중심 원
+            ctx.beginPath();
+            ctx.arc(sPt.x, sPt.y, 6.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // G 및 현재 (x, y) 좌표 라벨
+            const label = `G(${fmtNum(wPt.x)}, ${fmtNum(wPt.y)})`;
+            ctx.font = 'bold 11px Inter, sans-serif';
+            const textW = ctx.measureText(label).width;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.beginPath();
+            ctx.roundRect(sPt.x + 8, sPt.y - 20, textW + 8, 17, 4);
+            ctx.fill();
+
+            ctx.fillStyle = '#b45309';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, sPt.x + 12, sPt.y - 11.5);
+            ctx.restore();
+        }
+
+        // 드래그 가능한 꼭짓점 그리기 (수학 좌표 함께 표시)
+        function drawVertex(sPt, wPt, label, color, isActive) {
+            ctx.save();
+            const radius = isActive ? 11 : 9;
+
+            if (isActive) {
+                ctx.beginPath();
+                ctx.arc(sPt.x, sPt.y, 18, 0, Math.PI * 2);
+                ctx.fillStyle = color + '25';
+                ctx.fill();
+            }
+
+            ctx.beginPath();
+            ctx.arc(sPt.x, sPt.y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.shadowColor = 'rgba(0,0,0,0.18)';
+            ctx.shadowBlur = 5;
+            ctx.shadowOffsetY = 2;
+            ctx.fill();
+
+            ctx.shadowColor = 'transparent';
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // 꼭짓점 내부 알파벳
+            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, sPt.x, sPt.y + 0.5);
+
+            // 꼭짓점 옆 수학 좌표 (x, y) 표시
+            const coordText = `(${fmtNum(wPt.x)}, ${fmtNum(wPt.y)})`;
+            ctx.font = 'bold 10.5px Inter, sans-serif';
+            const tw = ctx.measureText(coordText).width;
+
+            // 좌표가 화면 밖으로 나가지 않도록 위치 보정
+            const offsetY = wPt.y > 88 ? 16 : -17;
+            const boxX = Math.max(4, Math.min(width - tw - 12, sPt.x - (tw + 8) / 2));
+            const boxY = sPt.y + offsetY - 8;
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.beginPath();
+            ctx.roundRect(boxX, boxY, tw + 8, 16, 4);
+            ctx.fill();
+
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(coordText, boxX + (tw + 8) / 2, boxY + 8);
+            ctx.restore();
+        }
+
+        // 마우스/터치 위치 얻기
+        function getPointerPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        // 꼭짓점 히트 테스트
+        function hitTestVertex(pos) {
+            const hitRadius = 26;
+            for (const key of ['A', 'B', 'C']) {
+                const sPt = worldToScreen(vertices[key]);
+                const dist = Math.hypot(pos.x - sPt.x, pos.y - sPt.y);
+                if (dist <= hitRadius) {
+                    return key;
+                }
+            }
+            return null;
+        }
+
+        function handlePointerDown(e) {
+            const pos = getPointerPos(e);
+            const hit = hitTestVertex(pos);
+            if (hit) {
+                state.draggingPoint = hit;
+                canvas.style.cursor = 'grabbing';
+                document.getElementById('triangleWarning').classList.add('hidden');
+                draw();
+            }
+        }
+
+        function handlePointerMove(e) {
+            const pos = getPointerPos(e);
+
+            if (state.draggingPoint) {
+                if (e.cancelable) e.preventDefault();
+
+                // 0 ~ 100 수학 좌표계로 변환 후 클램핑
+                const wPos = screenToWorld(pos.x, pos.y);
+                vertices[state.draggingPoint].x = Math.round(wPos.x * 10) / 10;
+                vertices[state.draggingPoint].y = Math.round(wPos.y * 10) / 10;
+
+                // 변 길이 UI와 실시간 양방향 동기화
+                syncInputsFromVertices();
+                draw();
+            } else {
+                const hit = hitTestVertex(pos);
+                if (state.hoveredPoint !== hit) {
+                    state.hoveredPoint = hit;
+                    canvas.style.cursor = hit ? 'grab' : 'default';
+                    draw();
+                }
+            }
+        }
+
+        function handlePointerUp() {
+            if (state.draggingPoint) {
+                state.draggingPoint = null;
+                canvas.style.cursor = state.hoveredPoint ? 'grab' : 'default';
+                draw();
+            }
+        }
+
+        // 이벤트 리스너 등록
+        canvas.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
+        canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+        window.addEventListener('touchmove', handlePointerMove, { passive: false });
+        window.addEventListener('touchend', handlePointerUp);
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // 초기화 실행
+        window.onload = function () {
+            resizeCanvas();
+        };
+    </script>
+</body>
+</html>
